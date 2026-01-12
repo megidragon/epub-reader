@@ -2,6 +2,8 @@ let currentBook = null;
 let currentFontSize = 18;
 let chapters = [];
 let lastScrollTop = 0;
+let chapterObserver = null;
+let RENDER_RANGE = 2; // Número de capítulos a mantener cargados antes y después del actual
 
 document.addEventListener('DOMContentLoaded', function() {
     const epubInput = document.getElementById('epub-input');
@@ -9,6 +11,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const loading = document.getElementById('loading');
     const fontDecrease = document.getElementById('font-decrease');
     const fontIncrease = document.getElementById('font-increase');
+    const renderRangeSelect = document.getElementById('render-range');
     const header = document.querySelector('header');
     const catalog = document.getElementById('catalog');
     const catalogItems = document.getElementById('catalog-items');
@@ -53,6 +56,43 @@ document.addEventListener('DOMContentLoaded', function() {
         bookContent.style.fontSize = currentFontSize + 'px';
     });
 
+    renderRangeSelect.addEventListener('change', function() {
+        const newRange = parseInt(this.value);
+        RENDER_RANGE = newRange;
+
+        // Recargar capítulos basándose en el capítulo actual
+        if (chapters.length > 0) {
+            updateChapterLoading();
+        }
+    });
+
+    function updateChapterLoading() {
+        const scrollPosition = window.pageYOffset + 200;
+        let currentChapterIndex = 0;
+
+        // Encontrar el capítulo actual
+        for (let i = chapters.length - 1; i >= 0; i--) {
+            const chapterElement = document.getElementById(chapters[i].id);
+            if (chapterElement && chapterElement.offsetTop <= scrollPosition) {
+                currentChapterIndex = i;
+                break;
+            }
+        }
+
+        // Cargar el rango apropiado
+        const startIndex = Math.max(0, currentChapterIndex - RENDER_RANGE);
+        const endIndex = Math.min(chapters.length - 1, currentChapterIndex + RENDER_RANGE);
+
+        loadChapterRange(startIndex, endIndex);
+
+        // Descargar capítulos lejanos
+        for (let i = 0; i < chapters.length; i++) {
+            if (i < startIndex || i > endIndex) {
+                unloadChapter(i);
+            }
+        }
+    }
+
     async function loadEpub(file) {
         try {
             loading.classList.remove('hidden');
@@ -68,9 +108,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const navigation = currentBook.navigation;
             const spine = currentBook.spine;
 
-            let allContent = '';
-            let chapterIndex = 0;
-
+            // Primera pasada: extraer metadata y contenido sin renderizar todo
             for (let i = 0; i < spine.length; i++) {
                 const section = spine.get(i);
                 await section.load(currentBook.load.bind(currentBook));
@@ -87,34 +125,41 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
 
                     // Si no hay título en el contenido, buscar en la navegación
-                    if (!title && navigation && navigation.toc) {
-                        const navItem = navigation.toc[chapterIndex];
-                        if (navItem) {
-                            title = navItem.label;
-                        }
+                    if (!title && navigation && navigation.toc && navigation.toc[i]) {
+                        title = navigation.toc[i].label;
                     }
 
                     if (!title) {
                         title = 'Capítulo ' + (i + 1);
                     }
 
+                    // Guardar el contenido en memoria sin renderizarlo
+                    const content = doc.body.innerHTML;
+                    const wordCount = content.split(/\s+/).length;
+                    const estimatedHeight = Math.max(500, wordCount * 0.3); // Altura estimada basada en palabras
+
                     chapters.push({
                         id: chapterId,
                         title: title,
-                        index: i
+                        index: i,
+                        content: content,
+                        section: section,
+                        loaded: false,
+                        estimatedHeight: estimatedHeight
                     });
-
-                    const content = doc.body.innerHTML;
-                    allContent += '<div class="chapter" id="' + chapterId + '" data-chapter="' + i + '">' + content + '</div>';
-                    chapterIndex++;
                 }
 
                 section.unload();
             }
 
-            bookContent.innerHTML = allContent;
+            // Crear placeholders para todos los capítulos
+            createChapterPlaceholders();
 
-            await fixImages();
+            // Cargar los primeros capítulos
+            await loadChapterRange(0, Math.min(RENDER_RANGE, chapters.length - 1));
+
+            // Configurar IntersectionObserver para lazy loading
+            setupChapterObserver();
 
             // Crear catálogo
             createCatalog();
@@ -136,6 +181,105 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    function createChapterPlaceholders() {
+        bookContent.innerHTML = '';
+
+        chapters.forEach((chapter) => {
+            const placeholder = document.createElement('div');
+            placeholder.id = chapter.id;
+            placeholder.className = 'chapter chapter-placeholder';
+            placeholder.dataset.chapter = chapter.index;
+            placeholder.style.minHeight = chapter.estimatedHeight + 'px';
+            bookContent.appendChild(placeholder);
+        });
+    }
+
+    async function loadChapterRange(startIndex, endIndex) {
+        for (let i = startIndex; i <= endIndex; i++) {
+            if (i >= 0 && i < chapters.length && !chapters[i].loaded) {
+                await loadChapter(i);
+            }
+        }
+    }
+
+    async function loadChapter(index) {
+        if (index < 0 || index >= chapters.length || chapters[index].loaded) {
+            return;
+        }
+
+        const chapter = chapters[index];
+        const element = document.getElementById(chapter.id);
+
+        if (element) {
+            element.innerHTML = chapter.content;
+            element.classList.remove('chapter-placeholder');
+            element.style.minHeight = '';
+            chapter.loaded = true;
+
+            // Arreglar imágenes en este capítulo
+            await fixImagesInChapter(element);
+        }
+    }
+
+    function unloadChapter(index) {
+        if (index < 0 || index >= chapters.length || !chapters[index].loaded) {
+            return;
+        }
+
+        const chapter = chapters[index];
+        const element = document.getElementById(chapter.id);
+
+        if (element) {
+            // Guardar la altura actual antes de limpiar
+            const currentHeight = element.offsetHeight;
+            element.innerHTML = '';
+            element.classList.add('chapter-placeholder');
+            element.style.minHeight = currentHeight + 'px';
+            chapter.loaded = false;
+        }
+    }
+
+    function setupChapterObserver() {
+        if (chapterObserver) {
+            chapterObserver.disconnect();
+        }
+
+        const options = {
+            root: null,
+            rootMargin: '1000px', // Cargar capítulos con 1000px de anticipación
+            threshold: 0
+        };
+
+        chapterObserver = new IntersectionObserver(async (entries) => {
+            for (let entry of entries) {
+                if (entry.isIntersecting) {
+                    const chapterIndex = parseInt(entry.target.dataset.chapter);
+
+                    // Cargar el capítulo actual y los cercanos
+                    const startIndex = Math.max(0, chapterIndex - RENDER_RANGE);
+                    const endIndex = Math.min(chapters.length - 1, chapterIndex + RENDER_RANGE);
+
+                    await loadChapterRange(startIndex, endIndex);
+
+                    // Descargar capítulos lejanos
+                    for (let i = 0; i < chapters.length; i++) {
+                        if (i < startIndex - RENDER_RANGE || i > endIndex + RENDER_RANGE) {
+                            unloadChapter(i);
+                        }
+                    }
+                }
+            }
+        }, options);
+
+        // Observar todos los placeholders
+        chapters.forEach((chapter) => {
+            const element = document.getElementById(chapter.id);
+            if (element) {
+                chapterObserver.observe(element);
+            }
+        });
+    }
+
     function createCatalog() {
         catalogItems.innerHTML = '';
 
@@ -147,9 +291,14 @@ document.addEventListener('DOMContentLoaded', function() {
             item.title = chapter.title; // Mostrar título completo en tooltip
             item.dataset.chapterId = chapter.id;
 
-            item.addEventListener('click', function() {
+            item.addEventListener('click', async function() {
                 const chapterElement = document.getElementById(chapter.id);
                 if (chapterElement) {
+                    // Asegurarse de que el capítulo esté cargado antes de navegar
+                    if (!chapters[index].loaded) {
+                        await loadChapter(index);
+                    }
+
                     const offset = 170; // Altura del header
                     const elementPosition = chapterElement.getBoundingClientRect().top;
                     const offsetPosition = elementPosition + window.pageYOffset - offset;
@@ -197,10 +346,10 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    async function fixImages() {
+    async function fixImagesInChapter(chapterElement) {
         if (!currentBook) return;
 
-        const images = bookContent.querySelectorAll('img');
+        const images = chapterElement.querySelectorAll('img');
 
         for (let img of images) {
             try {
