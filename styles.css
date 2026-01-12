@@ -1,0 +1,249 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    background-color: #f5f5f5;
+    color: #333;
+}
+
+.container {
+    max-width: 100%;
+    margin: 0 auto;
+}
+
+header {
+    background-color: #2c3e50;
+    color: white;
+    padding-bottom: 0.1rem;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+    transition: transform 0.3s ease-in-out;
+}
+
+header.hidden {
+    transform: translateY(-100%);
+}
+
+header h1 {
+    font-size: 1.5rem;
+    margin-bottom: 1rem;
+    text-align: center;
+}
+
+.controls {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+#epub-input {
+    display: none;
+}
+
+.button {
+    background-color: #3498db;
+    color: white;
+    padding: 0.75rem 1.5rem;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 1rem;
+    transition: background-color 0.3s;
+}
+
+.button:hover {
+    background-color: #2980b9;
+}
+
+#font-decrease,
+#font-increase {
+    padding: 0.5rem 1rem;
+    font-weight: bold;
+}
+
+main {
+    padding: 2rem 1rem;
+    min-height: calc(100vh - 150px);
+    margin-top: 150px;
+}
+
+#reader-container {
+    width: 70%;
+    max-width: 900px;
+    margin: 0 auto;
+    background-color: white;
+    padding: 3rem 4rem;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    border-radius: 8px;
+    min-height: 500px;
+}
+
+#book-content {
+    line-height: 1.8;
+    font-size: 18px;
+    text-align: justify;
+}
+
+#book-content img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 1rem auto;
+}
+
+#book-content p {
+    margin-bottom: 1em;
+}
+
+#book-content h1,
+#book-content h2,
+#book-content h3,
+#book-content h4,
+#book-content h5,
+#book-content h6 {
+    margin-top: 1.5em;
+    margin-bottom: 0.75em;
+    line-height: 1.3;
+}
+
+#loading {
+    text-align: center;
+    padding: 3rem;
+    font-size: 1.2rem;
+    color: #7f8c8d;
+}
+
+.hidden {
+    display: none;
+}
+
+#catalog {
+    position: fixed;
+    left: 0;
+    top: 150px;
+    width: 250px;
+    height: calc(100vh - 150px);
+    background-color: white;
+    box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+    overflow-y: auto;
+    padding: 1.5rem;
+    z-index: 50;
+}
+
+#catalog h3 {
+    font-size: 1.2rem;
+    margin-bottom: 1rem;
+    color: #2c3e50;
+    border-bottom: 2px solid #3498db;
+    padding-bottom: 0.5rem;
+}
+
+#catalog-items {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.catalog-item {
+    padding: 0.5rem 0.75rem;
+    cursor: pointer;
+    border-radius: 5px;
+    transition: background-color 0.2s;
+    font-size: 0.9rem;
+    color: #34495e;
+}
+
+.catalog-item:hover {
+    background-color: #ecf0f1;
+}
+
+.catalog-item.active {
+    background-color: #3498db;
+    color: white;
+}
+
+#progress-indicator {
+    position: fixed;
+    right: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    background-color: rgba(44, 62, 80, 0.9);
+    color: white;
+    padding: 1rem 1.5rem;
+    border-radius: 10px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    z-index: 50;
+    min-width: 120px;
+    text-align: center;
+}
+
+#page-numbers {
+    font-size: 1.5rem;
+    font-weight: bold;
+    margin-bottom: 0.5rem;
+}
+
+#chapter-title {
+    font-size: 0.85rem;
+    color: #ecf0f1;
+    max-width: 200px;
+    word-wrap: break-word;
+    line-height: 1.3;
+}
+
+@media (max-width: 1200px) {
+    #reader-container {
+        width: 80%;
+        padding: 2rem 3rem;
+    }
+}
+
+@media (max-width: 768px) {
+    #reader-container {
+        width: 95%;
+        padding: 1.5rem 2rem;
+    }
+
+    header h1 {
+        font-size: 1.2rem;
+    }
+
+    .controls {
+        gap: 0.5rem;
+    }
+
+    .button {
+        padding: 0.5rem 1rem;
+        font-size: 0.9rem;
+    }
+
+    #catalog {
+        width: 200px;
+        font-size: 0.85rem;
+    }
+
+    #progress-indicator {
+        right: 10px;
+        padding: 0.75rem 1rem;
+        min-width: 90px;
+    }
+
+    #page-numbers {
+        font-size: 1.2rem;
+    }
+
+    #chapter-title {
+        font-size: 0.75rem;
+        max-width: 150px;
+    }
+}
