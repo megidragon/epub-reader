@@ -11,6 +11,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const loading = document.getElementById('loading');
     const fontDecrease = document.getElementById('font-decrease');
     const fontIncrease = document.getElementById('font-increase');
+    const darkModeToggle = document.getElementById('dark-mode-toggle');
+    const ttsPlay = document.getElementById('tts-play');
+    const ttsPause = document.getElementById('tts-pause');
+    const ttsStop = document.getElementById('tts-stop');
     const renderRangeSelect = document.getElementById('render-range');
     const header = document.querySelector('header');
     const catalog = document.getElementById('catalog');
@@ -18,6 +22,22 @@ document.addEventListener('DOMContentLoaded', function() {
     const progressIndicator = document.getElementById('progress-indicator');
     const pageNumbers = document.getElementById('page-numbers');
     const chapterTitle = document.getElementById('chapter-title');
+
+    // Variables para TTS
+    let speechSynthesis = window.speechSynthesis;
+    let currentUtterance = null;
+    let isSpeaking = false;
+    let isPaused = false;
+    let paragraphs = [];
+    let currentParagraphIndex = 0;
+    let currentHighlightedElement = null;
+
+    // Cargar preferencia de dark mode desde localStorage
+    const savedDarkMode = localStorage.getItem('darkMode') === 'true';
+    if (savedDarkMode) {
+        document.body.classList.add('dark-mode');
+        darkModeToggle.textContent = '☀️';
+    }
 
     // Manejar scroll para ocultar/mostrar header
     let scrollTimer;
@@ -56,6 +76,17 @@ document.addEventListener('DOMContentLoaded', function() {
         bookContent.style.fontSize = currentFontSize + 'px';
     });
 
+    darkModeToggle.addEventListener('click', function() {
+        document.body.classList.toggle('dark-mode');
+        const isDarkMode = document.body.classList.contains('dark-mode');
+
+        // Cambiar icono del botón
+        darkModeToggle.textContent = isDarkMode ? '☀️' : '🌙';
+
+        // Guardar preferencia en localStorage
+        localStorage.setItem('darkMode', isDarkMode);
+    });
+
     renderRangeSelect.addEventListener('change', function() {
         const newRange = parseInt(this.value);
         RENDER_RANGE = newRange;
@@ -65,6 +96,134 @@ document.addEventListener('DOMContentLoaded', function() {
             updateChapterLoading();
         }
     });
+
+    // TTS Controls
+    ttsPlay.addEventListener('click', function() {
+        if (!isSpeaking && !isPaused) {
+            startReading();
+        } else if (isPaused) {
+            speechSynthesis.resume();
+            isPaused = false;
+        }
+    });
+
+    ttsPause.addEventListener('click', function() {
+        if (isSpeaking && !isPaused) {
+            speechSynthesis.pause();
+            isPaused = true;
+        }
+    });
+
+    ttsStop.addEventListener('click', function() {
+        stopReading();
+    });
+
+    function startReading() {
+        // Detectar si hay texto seleccionado
+        const selection = window.getSelection();
+        let startElement = null;
+
+        if (selection && selection.toString().trim().length > 0) {
+            // Hay texto seleccionado, empezar desde ahí
+            startElement = selection.anchorNode;
+            while (startElement && !startElement.classList) {
+                startElement = startElement.parentElement;
+            }
+        }
+
+        // Obtener todos los párrafos del contenido
+        collectParagraphs(startElement);
+
+        if (paragraphs.length === 0) return;
+
+        currentParagraphIndex = 0;
+        isSpeaking = true;
+        isPaused = false;
+
+        readNextParagraph();
+    }
+
+    function collectParagraphs(startElement) {
+        paragraphs = [];
+
+        // Obtener todos los elementos con texto del book-content
+        const allElements = bookContent.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, div.chapter > *');
+        let foundStart = startElement ? false : true;
+
+        allElements.forEach((element) => {
+            const text = element.textContent.trim();
+
+            // Si hay startElement, solo empezar a recolectar después de encontrarlo
+            if (startElement && element.contains(startElement)) {
+                foundStart = true;
+            }
+
+            if (foundStart && text.length > 0) {
+                paragraphs.push({
+                    element: element,
+                    text: text
+                });
+            }
+        });
+    }
+
+    function readNextParagraph() {
+        if (currentParagraphIndex >= paragraphs.length) {
+            stopReading();
+            return;
+        }
+
+        const paragraph = paragraphs[currentParagraphIndex];
+
+        // Limpiar resaltado anterior
+        if (currentHighlightedElement) {
+            currentHighlightedElement.classList.remove('tts-highlight');
+        }
+
+        // Resaltar párrafo actual
+        paragraph.element.classList.add('tts-highlight');
+        currentHighlightedElement = paragraph.element;
+
+        // Hacer scroll al párrafo
+        paragraph.element.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center'
+        });
+
+        // Crear utterance para este párrafo
+        currentUtterance = new SpeechSynthesisUtterance(paragraph.text);
+        currentUtterance.lang = 'es-ES';
+        currentUtterance.rate = 1.0;
+        currentUtterance.pitch = 1.0;
+
+        currentUtterance.onend = function() {
+            currentParagraphIndex++;
+            readNextParagraph();
+        };
+
+        currentUtterance.onerror = function(event) {
+            console.error('TTS Error:', event);
+            currentParagraphIndex++;
+            readNextParagraph();
+        };
+
+        speechSynthesis.speak(currentUtterance);
+    }
+
+    function stopReading() {
+        speechSynthesis.cancel();
+        isSpeaking = false;
+        isPaused = false;
+        currentUtterance = null;
+        paragraphs = [];
+        currentParagraphIndex = 0;
+
+        // Limpiar resaltado
+        if (currentHighlightedElement) {
+            currentHighlightedElement.classList.remove('tts-highlight');
+            currentHighlightedElement = null;
+        }
+    }
 
     function updateChapterLoading() {
         const scrollPosition = window.pageYOffset + 200;
@@ -167,6 +326,9 @@ document.addEventListener('DOMContentLoaded', function() {
             // Mostrar elementos de navegación
             catalog.classList.remove('hidden');
             progressIndicator.classList.remove('hidden');
+            ttsPlay.classList.remove('hidden');
+            ttsPause.classList.remove('hidden');
+            ttsStop.classList.remove('hidden');
 
             // Actualizar progreso inicial
             updateCurrentChapter();
